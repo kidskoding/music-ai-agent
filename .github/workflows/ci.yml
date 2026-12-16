@@ -1,0 +1,22 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - uses: cachix/cachix-action@v16
+        with:
+          name: devenv
+      - run: nix profile install nixpkgs#devenv
+      - run: devenv shell -- alejandra --check devenv.nix
+      - run: devenv shell -- bash -c 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
+      - run: devenv shell -- go vet ./...
+      - run: devenv shell -- golangci-lint run ./...
+      - run: devenv shell -- go test -race ./...

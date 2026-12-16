@@ -48,7 +48,7 @@ func NewSpotifyClient(ctx context.Context) (*Client, error) {
 		}
 
 		client := spotify.New(auth.Client(r.Context(), token))
-		fmt.Fprintf(w, "login completed! you can close this tab")
+		_, _ = fmt.Fprint(w, "login completed! you can close this tab")
 		ch <- client
 	}
 
