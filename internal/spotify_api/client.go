@@ -66,51 +66,6 @@ func NewSpotifyClient(ctx context.Context) (*Client, error) {
 	return &Client{api: client}, nil
 }
 
-func (c *Client) FetchPlaylistTracks(ctx context.Context, playlistID string) ([]agent.Track, error) {
-	id := spotify.ID(playlistID)
-	playlistItems, err := c.api.GetPlaylistItems(ctx, id)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get playlist: %w", err)
-	}
-
-	var tracks []agent.Track
-	var trackIDs []spotify.ID
-
-	for _, item := range playlistItems.Items {
-		if item.Track.Track == nil {
-			continue
-		}
-
-		fullTrack := item.Track.Track
-
-		t := agent.Track{
-			ID:     string(fullTrack.ID),
-			Title:  fullTrack.Name,
-			Artist: fullTrack.Artists[0].Name,
-		}
-
-		tracks = append(tracks, t)
-		trackIDs = append(trackIDs, fullTrack.ID)
-	}
-
-	if len(trackIDs) > 0 {
-		features, err := c.api.GetAudioFeatures(ctx, trackIDs...)
-		if err != nil {
-			log.Printf("warning: could not fetch audio features: %v", err)
-		} else {
-			for i, feat := range features {
-				if feat == nil {
-					continue
-				}
-
-				tracks[i].Features = &agent.Features{Energy: float64(feat.Energy), Valence: float64(feat.Valence)}
-			}
-		}
-	}
-
-	return tracks, nil
-}
-
 func (c *Client) GetUserTopTracks(ctx context.Context) ([]agent.Track, error) {
 	limit := 50
 	topTracks, err := c.api.CurrentUsersTopTracks(ctx, spotify.Limit(limit))
@@ -119,27 +74,13 @@ func (c *Client) GetUserTopTracks(ctx context.Context) ([]agent.Track, error) {
 	}
 
 	var tracks []agent.Track
-	var trackIDs []spotify.ID
-
 	for _, fullTrack := range topTracks.Tracks {
-		t := agent.Track{
+		tracks = append(tracks, agent.Track{
 			ID:     string(fullTrack.ID),
 			Title:  fullTrack.Name,
 			Artist: fullTrack.Artists[0].Name,
-		}
-		tracks = append(tracks, t)
-		trackIDs = append(trackIDs, fullTrack.ID)
+		})
 	}
-
-	features, err := c.api.GetAudioFeatures(ctx, trackIDs...)
-	if err == nil {
-		for i, feat := range features {
-			if feat != nil {
-				tracks[i].Features = &agent.Features{Energy: float64(feat.Energy), Valence: float64(feat.Valence)}
-			}
-		}
-	}
-
 	return tracks, nil
 }
 
