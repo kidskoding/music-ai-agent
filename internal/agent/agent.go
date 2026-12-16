@@ -6,17 +6,6 @@ import (
 	"time"
 )
 
-var SampleTracksExport = []*Track{
-	{ID: "1", Title: "Morning Breeze", Mood: "chill", Energy: 0.2, Genre: "ambient"},
-	{ID: "2", Title: "Afternoon Drive", Mood: "medium", Energy: 0.5, Genre: "pop"},
-	{ID: "3", Title: "Night Run", Mood: "high", Energy: 0.8, Genre: "electronic"},
-	{ID: "4", Title: "Evening Calm", Mood: "chill", Energy: 0.3, Genre: "jazz"},
-	{ID: "5", Title: "Party Time", Mood: "high", Energy: 0.9, Genre: "dance"},
-	{ID: "6", Title: "Lazy Afternoon", Mood: "medium", Energy: 0.4, Genre: "indie"},
-	{ID: "7", Title: "Sunset Chill", Mood: "chill", Energy: 0.25, Genre: "ambient"},
-	{ID: "8", Title: "Drive Fast", Mood: "high", Energy: 0.85, Genre: "electronic"},
-}
-
 func DecideNextTrack(memory *SessionMemory, tracks []*Track) *Track {
 	if len(tracks) == 0 {
 		fmt.Println("no tracks provided to agent")

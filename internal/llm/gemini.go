@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/kidskoding/music-agent/internal/agent"
+	"github.com/kidskoding/music-ai-agent/internal/agent"
 	"google.golang.org/genai"
 )
 
@@ -89,7 +89,6 @@ func (l *LLMClient) SelectNextTrack(
 		}
 	}
 
-	// parse LLM output
 	rawText = strings.TrimPrefix(rawText, "```json")
 	rawText = strings.TrimPrefix(rawText, "```")
 	rawText = strings.TrimSuffix(rawText, "```")

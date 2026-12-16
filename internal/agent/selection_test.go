@@ -1,7 +1,7 @@
 package agent_test
 
 import (
-	"github.com/kidskoding/music-agent/internal/agent"
+	"github.com/kidskoding/music-ai-agent/internal/agent"
 	"testing"
 )
 

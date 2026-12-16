@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
-	"github.com/kidskoding/music-agent/internal/agent"
-	"github.com/kidskoding/music-agent/internal/events"
-	"github.com/kidskoding/music-agent/internal/llm"
-	"github.com/kidskoding/music-agent/internal/spotify_api"
-	"github.com/kidskoding/music-agent/internal/store"
+	"github.com/kidskoding/music-ai-agent/internal/agent"
+	"github.com/kidskoding/music-ai-agent/internal/events"
+	"github.com/kidskoding/music-ai-agent/internal/llm"
+	"github.com/kidskoding/music-ai-agent/internal/spotify_api"
+	"github.com/kidskoding/music-ai-agent/internal/store"
 )
 
 func main() {

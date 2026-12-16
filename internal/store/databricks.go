@@ -10,7 +10,7 @@ import (
 
 	_ "github.com/databricks/databricks-sql-go"
 	"github.com/joho/godotenv"
-	"github.com/kidskoding/music-agent/internal/events"
+	"github.com/kidskoding/music-ai-agent/internal/events"
 )
 
 type DatabricksStore struct {

@@ -1,6 +1,6 @@
-module github.com/kidskoding/music-agent
+module github.com/kidskoding/music-ai-agent
 
-go 1.24.4
+go 1.25
 
 require (
 	github.com/databricks/databricks-sql-go v1.9.0
