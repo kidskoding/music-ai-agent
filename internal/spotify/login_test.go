@@ -75,6 +75,7 @@ func TestAuthorizeTradesTheCodeForAToken(t *testing.T) {
 	var challenge string
 	cfg, ln := testConfig(t, tokenServer(t, &challenge).URL)
 
+	visited := make(chan int, 1)
 	tok, err := authorize(context.Background(), cfg, ln, func(loginURL string) {
 		u, _ := url.Parse(loginURL)
 		q := u.Query()
@@ -82,10 +83,13 @@ func TestAuthorizeTradesTheCodeForAToken(t *testing.T) {
 		if q.Get("code_challenge_method") != "S256" || q.Get("scope") == "" {
 			t.Errorf("login URL: %s", loginURL)
 		}
-		go visit(t, cfg, q.Get("state"))
+		go func() { visited <- visit(t, cfg, q.Get("state")) }()
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if status := <-visited; status != http.StatusOK {
+		t.Errorf("callback answered %d, want 200", status)
 	}
 	if tok.AccessToken != "first" || tok.RefreshToken != "refresh-me" {
 		t.Fatalf("token: %+v", tok)

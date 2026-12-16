@@ -108,7 +108,12 @@ func authorize(ctx context.Context, cfg *oauth2.Config, ln net.Listener, show fu
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	defer func() { _ = srv.Close() }()
+	defer func() {
+		// Shutdown rather than Close, so the browser still gets its "Logged in" page.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	}()
 
 	show(cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier)))
 
