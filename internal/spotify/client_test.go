@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -94,6 +95,22 @@ func TestTopTracksCombinesBothPeriods(t *testing.T) {
 	}
 	if strings.Join(ids, ",") != "a,b,c" {
 		t.Fatalf("ids: %v", ids)
+	}
+}
+
+func TestUpcoming(t *testing.T) {
+	c := newTestClient(t, map[string]http.HandlerFunc{
+		"GET /me/player/queue": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"currently_playing":%s,"queue":[%s,%s]}`, trackJSON("now", "Now", "X"), trackJSON("n1", "Next", "Y"), trackJSON("n2", "Later", "Z"))
+		},
+	})
+
+	got, err := c.Upcoming(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"n1", "n2"}) {
+		t.Fatalf("upcoming: %v", got)
 	}
 }
 

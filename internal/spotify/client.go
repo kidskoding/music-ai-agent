@@ -60,6 +60,19 @@ func (c *Client) TopTracks(ctx context.Context) ([]agent.Track, error) {
 	return out, nil
 }
 
+// Upcoming returns the IDs of the tracks waiting in the listener's queue.
+func (c *Client) Upcoming(ctx context.Context) ([]string, error) {
+	queue, err := c.api.GetQueue(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the queue: %w", err)
+	}
+	ids := make([]string, len(queue.Items))
+	for i, t := range queue.Items {
+		ids[i] = string(t.ID)
+	}
+	return ids, nil
+}
+
 // Queue adds a track to the end of the listener's queue.
 func (c *Client) Queue(ctx context.Context, trackID string) error {
 	err := c.api.QueueSong(ctx, spotify.ID(trackID))
