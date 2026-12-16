@@ -15,6 +15,10 @@ const (
 	// shortlist is how many of the closest candidates a pick is drawn from,
 	// so the same session doesn't always play out the same way.
 	shortlist = 5
+	// spread is how much further from the mood than the closest candidate a
+	// track may be and still make the shortlist, so variety never means a
+	// jump from calm to loud.
+	spread = 0.15
 )
 
 // Memory is what the agent knows about the listening session: what played
@@ -89,7 +93,17 @@ func (m *Memory) Pick(pool []Track) (Track, bool) {
 	if len(candidates) == 0 {
 		return Track{}, false
 	}
-	return candidates[m.rng.IntN(min(shortlist, len(candidates)))], true
+	n := min(shortlist, len(candidates))
+	if target, ok := m.Target(); ok {
+		limit := distance(candidates[0].Features, target) + spread
+		for i := 1; i < n; i++ {
+			if distance(candidates[i].Features, target) > limit {
+				n = i
+				break
+			}
+		}
+	}
+	return candidates[m.rng.IntN(n)], true
 }
 
 func (m *Memory) filter(pool []Track, keep func(Track) bool) []Track {

@@ -138,6 +138,21 @@ func TestPickVariesAmongTheClosest(t *testing.T) {
 	}
 }
 
+func TestPickNeverJumpsFarForVariety(t *testing.T) {
+	m := newMemory()
+	m.Played(track("calm", 0.2, 0.7))
+	pool := []agent.Track{
+		track("loud", 0.95, 0.2), track("close", 0.25, 0.75), track("bright", 0.9, 0.8),
+		track("dark", 0.6, 0.1), track("fast", 0.8, 0.5),
+	}
+
+	for range 100 {
+		if got, _ := m.Pick(pool); got.ID != "close" {
+			t.Fatalf("picked %s, far from a calm track, over the close one", got.ID)
+		}
+	}
+}
+
 func TestMemoryForgetsOldTracks(t *testing.T) {
 	m := newMemory()
 	m.Played(track("first", 0.5, 0.5))
