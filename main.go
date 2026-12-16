@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/kidskoding/music-ai-agent/internal/agent"
-	"github.com/kidskoding/music-ai-agent/internal/events"
 	"github.com/kidskoding/music-ai-agent/internal/gemini"
 	"github.com/kidskoding/music-ai-agent/internal/reccobeats"
 	"github.com/kidskoding/music-ai-agent/internal/spotify"
@@ -29,19 +29,17 @@ func main() {
 	ctx := context.Background()
 	sessionID := fmt.Sprintf("session-%d", time.Now().Unix())
 
-	var eventStore store.EventStore
-	if os.Getenv("DATABRICKS_TOKEN") != "" {
-		eventStore, err = store.NewDatabricksStore()
-		if err != nil {
-			fmt.Printf("failed to connect to Databricks: %v\n", err)
-			return
-		} else {
-			fmt.Println("connected to Databricks Delta Lake")
-		}
-	} else {
-		fmt.Println("no Databricks credentials found")
-		return
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatal(err)
 	}
+	dataDir := filepath.Join(configDir, "music-ai-agent")
+
+	events, err := openStore(ctx, dataDir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() { _ = events.Close() }()
 
 	var picker *gemini.Picker
 	if os.Getenv("GEMINI_API_KEY") == "" && os.Getenv("GOOGLE_API_KEY") == "" && os.Getenv("GOOGLE_GENAI_USE_VERTEXAI") == "" {
@@ -54,6 +52,13 @@ func main() {
 		picker = gemini.New(genaiClient, os.Getenv("GEMINI_MODEL"))
 	}
 	memory := agent.NewMemory(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	skipped, err := events.SkippedSince(ctx, time.Now().AddDate(0, 0, -7))
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, id := range skipped {
+		memory.Skipped(id)
+	}
 
 	clientID := os.Getenv("SPOTIFY_CLIENT_ID")
 	if clientID == "" {
@@ -63,11 +68,7 @@ func main() {
 	if redirectURI == "" {
 		redirectURI = "http://127.0.0.1:8888/callback"
 	}
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		log.Fatal(err)
-	}
-	httpClient, err := spotify.Login(ctx, spotify.Config(clientID, redirectURI), filepath.Join(configDir, "music-ai-agent", "spotify-token.json"), func(loginURL string) {
+	httpClient, err := spotify.Login(ctx, spotify.Config(clientID, redirectURI), filepath.Join(dataDir, "spotify-token.json"), func(loginURL string) {
 		fmt.Println("log in to Spotify:", loginURL)
 	})
 	if err != nil {
@@ -121,29 +122,38 @@ func main() {
 		}
 		lastProcessedTrackID = currentTrack.ID
 
-		if eventStore != nil {
-			event := events.TrackEvent{
-				SessionID: sessionID,
-				TrackID:   selected.ID,
-				TrackName: selected.Title,
-				Skipped:   false,
-				Reason:    reason,
-				Timestamp: time.Now(),
-			}
-			if f := selected.Features; f != nil {
-				event.Mood, event.Energy = string(f.Mood()), f.Energy
-			}
-
-			go func() {
-				err := eventStore.LogEvent(ctx, event)
-				if err != nil {
-					log.Printf("failed to log Databricks: %v", err)
-				} else {
-					fmt.Println("event logged to Databricks")
-				}
-			}()
+		event := store.Event{
+			SessionID: sessionID,
+			TrackID:   selected.ID,
+			TrackName: selected.Title,
+			Reason:    reason,
+			Time:      time.Now(),
+		}
+		if f := selected.Features; f != nil {
+			event.Mood, event.Energy = string(f.Mood()), f.Energy
+		}
+		if err := events.Log(ctx, event); err != nil {
+			log.Print(err)
 		}
 	}
+}
+
+// openStore logs to Databricks when it's configured, and to SQLite in
+// dataDir otherwise.
+func openStore(ctx context.Context, dataDir string) (*store.Store, error) {
+	host := os.Getenv("DATABRICKS_HOST")
+	if host == "" {
+		return store.OpenSQLite(ctx, filepath.Join(dataDir, "events.db"))
+	}
+	httpPath, token := os.Getenv("DATABRICKS_HTTP_PATH"), os.Getenv("DATABRICKS_TOKEN")
+	if httpPath == "" || token == "" {
+		return nil, errors.New("DATABRICKS_HOST is set, so DATABRICKS_HTTP_PATH and DATABRICKS_TOKEN are needed too")
+	}
+	table := os.Getenv("DATABRICKS_TABLE")
+	if table == "" {
+		table = "agent_events"
+	}
+	return store.OpenDatabricks(ctx, host, httpPath, token, table)
 }
 
 // pick asks Gemini to choose from the closest candidates, and picks by
