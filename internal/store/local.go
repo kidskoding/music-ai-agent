@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/kidskoding/music-agent/internal/events"
+	"github.com/kidskoding/music-ai-agent/internal/events"
 )
 
 type LocalStore struct {

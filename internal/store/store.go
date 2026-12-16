@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/kidskoding/music-agent/internal/events"
+	"github.com/kidskoding/music-ai-agent/internal/events"
 )
 
 type EventStore interface {

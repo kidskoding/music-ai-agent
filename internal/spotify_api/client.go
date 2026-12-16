@@ -1,5 +1,3 @@
-// test commit
-
 package spotify_api
 
 import (
@@ -9,7 +7,7 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/kidskoding/music-agent/internal/agent"
+	"github.com/kidskoding/music-ai-agent/internal/agent"
 	"github.com/zmb3/spotify/v2"
 	spotifyauth "github.com/zmb3/spotify/v2/auth"
 )
@@ -77,8 +75,6 @@ func (c *Client) FetchPlaylistTracks(ctx context.Context, playlistID string) ([]
 
 	var tracks []agent.Track
 	var trackIDs []spotify.ID
-
-	// tempMap := make(map[string]*agent.Track)
 
 	for _, item := range playlistItems.Items {
 		if item.Track.Track == nil {
