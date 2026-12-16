@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/kidskoding/music-ai-agent/internal/agent"
 	"github.com/kidskoding/music-ai-agent/internal/events"
 	"github.com/kidskoding/music-ai-agent/internal/llm"
+	"github.com/kidskoding/music-ai-agent/internal/reccobeats"
 	"github.com/kidskoding/music-ai-agent/internal/spotify_api"
 	"github.com/kidskoding/music-ai-agent/internal/store"
 )
@@ -48,6 +50,8 @@ func main() {
 		log.Fatalf("failed to create Spotify client: %v", err)
 	}
 
+	features := reccobeats.New(&http.Client{Timeout: 10 * time.Second}, reccobeats.DefaultURL)
+
 	var lastProcessedTrackID string
 	for {
 		time.Sleep(15 * time.Second)
@@ -66,6 +70,12 @@ func main() {
 			log.Fatalf("could not fetch top tracks: %v", err)
 		}
 		fmt.Printf("loaded %d tracks into the crate\n", len(availableTracks))
+
+		tracks := append([]agent.Track{*currentTrack}, availableTracks...)
+		if err := attachFeatures(ctx, features, tracks); err != nil {
+			log.Printf("could not get audio features: %v", err)
+		}
+		*currentTrack, availableTracks = tracks[0], tracks[1:]
 
 		if llmClient != nil {
 			history := []agent.Track{*currentTrack}
@@ -116,4 +126,21 @@ func main() {
 			}
 		}
 	}
+}
+
+func attachFeatures(ctx context.Context, source *reccobeats.Client, tracks []agent.Track) error {
+	ids := make([]string, len(tracks))
+	for i, t := range tracks {
+		ids[i] = t.ID
+	}
+	found, err := source.Features(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range tracks {
+		if f, ok := found[tracks[i].ID]; ok {
+			tracks[i].Features = &f
+		}
+	}
+	return nil
 }
