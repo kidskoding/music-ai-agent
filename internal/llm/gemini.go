@@ -45,7 +45,11 @@ func (l *LLMClient) SelectNextTrack(
 ) (*agent.Track, string, error) {
 	var trackListBuilder strings.Builder
 	for _, t := range available {
-		trackListBuilder.WriteString(fmt.Sprintf("%s | %s | %s | %s | %.2f\n", t.ID, t.Title, t.Artist, t.Mood, t.Energy))
+		mood, energy := "unknown", "unknown"
+		if t.Features != nil {
+			mood, energy = string(t.Features.Mood()), fmt.Sprintf("%.2f", t.Features.Energy)
+		}
+		trackListBuilder.WriteString(fmt.Sprintf("%s | %s | %s | %s | %s\n", t.ID, t.Title, t.Artist, mood, energy))
 	}
 
 	lastPlayed := "None"

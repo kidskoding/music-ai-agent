@@ -55,8 +55,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("please ensure you are playing music on Spotify! error: %v", err)
 		}
-		fmt.Printf("listening to: %s - %s (Energy: %.2f, Mood: %s)\n",
-			currentTrack.Title, currentTrack.Artist, currentTrack.Energy, currentTrack.Mood)
+		fmt.Printf("listening to: %s\n", currentTrack)
 
 		if currentTrack.ID == lastProcessedTrackID {
 			continue
@@ -70,10 +69,9 @@ func main() {
 
 		if llmClient != nil {
 			history := []agent.Track{*currentTrack}
-			targetMood := currentTrack.Mood
-
-			if targetMood == "" {
-				targetMood = "Neutral"
+			targetMood := string(agent.Neutral)
+			if currentTrack.Features != nil {
+				targetMood = string(currentTrack.Features.Mood())
 			}
 
 			selected, reason, err := llmClient.SelectNextTrack(ctx, history, availableTracks, targetMood)
@@ -82,8 +80,7 @@ func main() {
 				continue
 			} else {
 				fmt.Println("------------------------------------------------")
-				fmt.Printf("selected %s - %s\n", selected.Title, selected.Artist)
-				fmt.Printf("vibe: %s with energy: %.2f)\n", selected.Mood, selected.Energy)
+				fmt.Printf("selected %s\n", selected)
 				fmt.Printf("reason: %s\n", reason)
 				fmt.Println("------------------------------------------------")
 
@@ -98,11 +95,12 @@ func main() {
 							SessionID: sessionID,
 							TrackID:   selected.ID,
 							TrackName: selected.Title,
-							Mood:      selected.Mood,
-							Energy:    selected.Energy,
 							Skipped:   false,
 							Reason:    reason,
 							Timestamp: time.Now(),
+						}
+						if f := selected.Features; f != nil {
+							event.Mood, event.Energy = string(f.Mood()), f.Energy
 						}
 
 						go func() {

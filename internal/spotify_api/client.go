@@ -103,31 +103,12 @@ func (c *Client) FetchPlaylistTracks(ctx context.Context, playlistID string) ([]
 					continue
 				}
 
-				tracks[i].Energy = float64(feat.Energy)
-				tracks[i].Mood = mapValenceToMood(feat.Valence, feat.Energy)
+				tracks[i].Features = &agent.Features{Energy: float64(feat.Energy), Valence: float64(feat.Valence)}
 			}
 		}
 	}
 
 	return tracks, nil
-}
-
-func mapValenceToMood(valence, energy float32) string {
-	v := float64(valence)
-	e := float64(energy)
-
-	switch {
-	case v > 0.6 && e > 0.6:
-		return "Happy/Energetic"
-	case v > 0.6 && e <= 0.6:
-		return "Chill/Happy"
-	case v <= 0.4 && e > 0.6:
-		return "Aggressive/Angry"
-	case v <= 0.4 && e <= 0.4:
-		return "Sad/Melancholic"
-	default:
-		return "Neutral"
-	}
 }
 
 func (c *Client) GetUserTopTracks(ctx context.Context) ([]agent.Track, error) {
@@ -154,8 +135,7 @@ func (c *Client) GetUserTopTracks(ctx context.Context) ([]agent.Track, error) {
 	if err == nil {
 		for i, feat := range features {
 			if feat != nil {
-				tracks[i].Energy = float64(feat.Energy)
-				tracks[i].Mood = mapValenceToMood(feat.Valence, feat.Energy)
+				tracks[i].Features = &agent.Features{Energy: float64(feat.Energy), Valence: float64(feat.Valence)}
 			}
 		}
 	}

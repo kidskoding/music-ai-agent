@@ -1,101 +1,154 @@
 package agent_test
 
 import (
-	"github.com/kidskoding/music-ai-agent/internal/agent"
+	"math"
+	"math/rand/v2"
+	"slices"
 	"testing"
+
+	"github.com/kidskoding/music-ai-agent/internal/agent"
 )
 
-func newMemory(mode string) *agent.SessionMemory {
-	return &agent.SessionMemory{
-		LastTracks:    []*agent.Track{},
-		SkipHistory:   make(map[string]bool),
-		CurrentMode:   mode,
-		EnergyHistory: []float64{},
-	}
+func track(id string, energy, valence float64) agent.Track {
+	return agent.Track{ID: id, Title: "Track " + id, Artist: "Artist", Features: &agent.Features{Energy: energy, Valence: valence}}
 }
 
-func TestDecideNextTrack(t *testing.T) {
-	memory := newMemory("chill")
-
-	var SampleTracks = []*agent.Track{
-		{ID: "1", Title: "Morning Breeze", Artist: "Test Artist A", Mood: "chill", Energy: 0.2},
-		{ID: "2", Title: "Afternoon Drive", Artist: "Test Artist B", Mood: "medium", Energy: 0.5},
-	}
-
-	selection := agent.DecideNextTrack(memory, SampleTracks)
-
-	if selection == nil {
-		t.Fatalf("Expected a track, got nil")
-	}
-
-	if selection.Mood != "chill" {
-		t.Errorf("Expected mood 'chill', got '%s'", selection.Mood)
-	}
+func newMemory() *agent.Memory {
+	return agent.NewMemory(rand.New(rand.NewPCG(1, 2)))
 }
 
-func TestDecideNextTrackSkipAndRecent(t *testing.T) {
-	memory := newMemory("medium")
-	memory.SkipHistory["2"] = true
-
-	SampleTracks := []*agent.Track{
-		{ID: "2", Title: "Afternoon Drive", Mood: "medium", Energy: 0.5}, // Skipped
-		{ID: "6", Title: "Lazy Afternoon", Mood: "medium", Energy: 0.4},  // Valid
+func ids(tracks []agent.Track) []string {
+	var out []string
+	for _, t := range tracks {
+		out = append(out, t.ID)
 	}
-
-	next := agent.DecideNextTrack(memory, SampleTracks)
-	if next == nil {
-		t.Fatal("Got nil track, expected selection")
-	}
-	if next.ID == "2" {
-		t.Errorf("Track 2 is skipped but was selected")
-	}
+	return out
 }
 
-func TestDecideNextTrackRandomization(t *testing.T) {
-	memory := newMemory("chill")
-	SampleTracks := []*agent.Track{
-		{ID: "1", Title: "A", Mood: "chill"},
-		{ID: "2", Title: "B", Mood: "chill"},
-		{ID: "3", Title: "C", Mood: "chill"},
+func TestMood(t *testing.T) {
+	cases := []struct {
+		energy, valence float64
+		want            agent.Mood
+	}{
+		{0.8, 0.9, agent.Happy},
+		{0.2, 0.8, agent.Relaxed},
+		{0.9, 0.1, agent.Tense},
+		{0.2, 0.2, agent.Sad},
+		{0.5, 0.5, agent.Neutral},
 	}
-
-	selected := make(map[string]bool)
-
-	// Run 20 times to ensure we pick at least 2 different songs
-	for i := 0; i < 20; i++ {
-		track := agent.DecideNextTrack(memory, SampleTracks)
-		if track != nil {
-			selected[track.ID] = true
+	for _, c := range cases {
+		f := agent.Features{Energy: c.energy, Valence: c.valence}
+		if got := f.Mood(); got != c.want {
+			t.Errorf("energy %.1f valence %.1f: got %s, want %s", c.energy, c.valence, got, c.want)
 		}
 	}
+}
 
-	if len(selected) < 2 {
-		t.Errorf("Randomization failure: only picked %d unique tracks out of 3 options", len(selected))
+func TestTargetFollowsTheLatestTracks(t *testing.T) {
+	m := newMemory()
+	if _, ok := m.Target(); ok {
+		t.Fatal("empty memory has a target")
+	}
+
+	m.Played(track("old", 0.9, 0.9))
+	m.Played(track("a", 0.1, 0.2))
+	m.Played(agent.Track{ID: "unknown"})
+	m.Played(track("b", 0.3, 0.4))
+	m.Played(track("c", 0.2, 0.3))
+
+	got, ok := m.Target()
+	if !ok || !near(got.Energy, 0.2) || !near(got.Valence, 0.3) {
+		t.Fatalf("target: %+v %v", got, ok)
 	}
 }
 
-func TestAgentWithNoTracks(t *testing.T) {
-	memory := newMemory("happy")
-	emptyCatalog := []*agent.Track{}
+func TestCandidatesAreClosestToTheMoodFirst(t *testing.T) {
+	m := newMemory()
+	m.Played(track("now", 0.2, 0.2))
 
-	selection := agent.DecideNextTrack(memory, emptyCatalog)
-
-	if selection != nil {
-		t.Errorf("Expected nil for empty catalog, got %v", selection)
+	pool := []agent.Track{
+		track("loud", 0.9, 0.9),
+		{ID: "unknown"},
+		track("close", 0.25, 0.2),
+		track("middle", 0.5, 0.5),
+		track("now", 0.2, 0.2),
+	}
+	got := ids(m.Candidates(pool))
+	want := []string{"close", "middle", "loud", "unknown"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
 
-func TestFallbackWhenNoMoodMatch(t *testing.T) {
-	memory := newMemory("super_happy")
+func TestSkippedTracksNeverComeBack(t *testing.T) {
+	m := newMemory()
+	m.Skipped("b")
+	m.Played(track("a", 0.5, 0.5))
 
-	SampleTracks := []*agent.Track{
-		{ID: "1", Title: "Sad Song", Artist: "Emo Band", Mood: "sad", Energy: 0.1},
+	got := ids(m.Candidates([]agent.Track{track("a", 0.5, 0.5), track("b", 0.5, 0.5)}))
+	if len(got) != 0 {
+		t.Fatalf("got %v, want nothing", got)
+	}
+	if _, ok := m.Pick([]agent.Track{track("b", 0.5, 0.5)}); ok {
+		t.Fatal("picked a skipped track")
+	}
+}
+
+func TestRecentTracksRepeatOnlyWhenNothingElseIsLeft(t *testing.T) {
+	m := newMemory()
+	m.Played(track("a", 0.5, 0.5))
+	m.Played(track("b", 0.5, 0.5))
+
+	if got := ids(m.Candidates([]agent.Track{track("a", 0.5, 0.5), track("b", 0.5, 0.5), track("c", 0.1, 0.1)})); !slices.Equal(got, []string{"c"}) {
+		t.Fatalf("with a fresh track left: %v", got)
+	}
+	if got := ids(m.Candidates([]agent.Track{track("a", 0.5, 0.5), track("b", 0.5, 0.5)})); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("with only recent tracks: %v, want the one not playing now", got)
+	}
+}
+
+func TestPickFallsBackToAnotherMood(t *testing.T) {
+	m := newMemory()
+	m.Played(track("party", 0.9, 0.9))
+
+	got, ok := m.Pick([]agent.Track{track("sad", 0.1, 0.1)})
+	if !ok || got.ID != "sad" {
+		t.Fatalf("got %v %v, want the only other track", got.ID, ok)
+	}
+}
+
+func TestPickVariesAmongTheClosest(t *testing.T) {
+	m := newMemory()
+	m.Played(track("now", 0.5, 0.5))
+	pool := []agent.Track{
+		track("1", 0.5, 0.5), track("2", 0.5, 0.55), track("3", 0.55, 0.5),
+		track("4", 0.45, 0.5), track("5", 0.5, 0.45), track("far", 0.0, 0.0),
 	}
 
-	selection := agent.DecideNextTrack(memory, SampleTracks)
-
-	// Based on your agent.go logic, it SHOULD fall back to the sad song
-	if selection == nil {
-		t.Error("Agent failed to fall back to available track")
+	seen := map[string]bool{}
+	for range 100 {
+		got, _ := m.Pick(pool)
+		seen[got.ID] = true
 	}
+	if seen["far"] {
+		t.Error("picked a track outside the shortlist")
+	}
+	if len(seen) < 3 {
+		t.Errorf("only picked %v in 100 tries", seen)
+	}
+}
+
+func TestMemoryForgetsOldTracks(t *testing.T) {
+	m := newMemory()
+	m.Played(track("first", 0.5, 0.5))
+	for i := range 20 {
+		m.Played(track(string(rune('a'+i)), 0.5, 0.5))
+	}
+	if got := ids(m.Candidates([]agent.Track{track("first", 0.5, 0.5)})); !slices.Equal(got, []string{"first"}) {
+		t.Fatalf("got %v, want the track played 21 tracks ago to be fair game", got)
+	}
+}
+
+func near(a, b float64) bool {
+	return math.Abs(a-b) < 1e-9
 }
