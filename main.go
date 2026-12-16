@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -13,7 +14,7 @@ import (
 	"github.com/kidskoding/music-ai-agent/internal/events"
 	"github.com/kidskoding/music-ai-agent/internal/llm"
 	"github.com/kidskoding/music-ai-agent/internal/reccobeats"
-	"github.com/kidskoding/music-ai-agent/internal/spotify_api"
+	"github.com/kidskoding/music-ai-agent/internal/spotify"
 	"github.com/kidskoding/music-ai-agent/internal/store"
 )
 
@@ -45,27 +46,47 @@ func main() {
 		log.Printf("gemini warning: %v", err)
 	}
 
-	spotifyClient, err := spotify_api.NewSpotifyClient(ctx)
-	if err != nil {
-		log.Fatalf("failed to create Spotify client: %v", err)
+	clientID := os.Getenv("SPOTIFY_CLIENT_ID")
+	if clientID == "" {
+		log.Fatal("SPOTIFY_CLIENT_ID is not set")
 	}
+	redirectURI := os.Getenv("SPOTIFY_REDIRECT_URI")
+	if redirectURI == "" {
+		redirectURI = "http://127.0.0.1:8888/callback"
+	}
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		log.Fatal(err)
+	}
+	httpClient, err := spotify.Login(ctx, spotify.Config(clientID, redirectURI), filepath.Join(configDir, "music-ai-agent", "spotify-token.json"), func(loginURL string) {
+		fmt.Println("log in to Spotify:", loginURL)
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	spotifyClient := spotify.NewClient(httpClient)
 
 	features := reccobeats.New(&http.Client{Timeout: 10 * time.Second}, reccobeats.DefaultURL)
 
 	var lastProcessedTrackID string
 	for {
 		time.Sleep(15 * time.Second)
-		currentTrack, err := spotifyClient.GetCurrentlyPlaying(ctx)
+		playback, err := spotifyClient.NowPlaying(ctx)
 		if err != nil {
-			log.Fatalf("please ensure you are playing music on Spotify! error: %v", err)
+			log.Printf("%v", err)
+			continue
 		}
+		if playback == nil {
+			continue
+		}
+		currentTrack := &playback.Track
 		fmt.Printf("listening to: %s\n", currentTrack)
 
 		if currentTrack.ID == lastProcessedTrackID {
 			continue
 		}
 
-		availableTracks, err := spotifyClient.GetUserTopTracks(ctx)
+		availableTracks, err := spotifyClient.TopTracks(ctx)
 		if err != nil {
 			log.Fatalf("could not fetch top tracks: %v", err)
 		}
@@ -94,7 +115,7 @@ func main() {
 				fmt.Printf("reason: %s\n", reason)
 				fmt.Println("------------------------------------------------")
 
-				err := spotifyClient.QueueTrack(ctx, selected.ID)
+				err := spotifyClient.Queue(ctx, selected.ID)
 				if err != nil {
 					log.Printf("failed to queue track: %v", err)
 				} else {

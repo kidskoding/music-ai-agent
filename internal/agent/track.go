@@ -1,5 +1,7 @@
 package agent
 
+import "time"
+
 // Track is a Spotify track, with its audio features when they are known.
 type Track struct {
 	ID       string
@@ -9,7 +11,14 @@ type Track struct {
 }
 
 func (t Track) String() string {
-	return t.Title + ", " + t.Artist
+	return t.Title + " · " + t.Artist
+}
+
+// Playback is the track playing now and how far into it the listener is.
+type Playback struct {
+	Track    Track
+	Progress time.Duration
+	Duration time.Duration
 }
 
 // Features score how energetic and how positive a track sounds, from 0 to 1.
