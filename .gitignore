@@ -5,3 +5,6 @@
 .env
 service-account.json
 .DS_Store
+.devenv/
+.direnv/
+.pre-commit-config.yaml

@@ -49,7 +49,7 @@ func (l *LLMClient) SelectNextTrack(
 		if t.Features != nil {
 			mood, energy = string(t.Features.Mood()), fmt.Sprintf("%.2f", t.Features.Energy)
 		}
-		trackListBuilder.WriteString(fmt.Sprintf("%s | %s | %s | %s | %s\n", t.ID, t.Title, t.Artist, mood, energy))
+		fmt.Fprintf(&trackListBuilder, "%s | %s | %s | %s | %s\n", t.ID, t.Title, t.Artist, mood, energy)
 	}
 
 	lastPlayed := "None"
