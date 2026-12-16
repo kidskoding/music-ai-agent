@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -127,7 +128,8 @@ func openStore(ctx context.Context, dataDir string) (*store.Store, error) {
 // openPicker returns nil when Gemini isn't configured, so the DJ picks by
 // mood and energy alone.
 func openPicker(ctx context.Context) (*gemini.Picker, error) {
-	if os.Getenv("GEMINI_API_KEY") == "" && os.Getenv("GOOGLE_API_KEY") == "" && os.Getenv("GOOGLE_GENAI_USE_VERTEXAI") == "" {
+	vertex, _ := strconv.ParseBool(os.Getenv("GOOGLE_GENAI_USE_VERTEXAI"))
+	if os.Getenv("GEMINI_API_KEY") == "" && os.Getenv("GOOGLE_API_KEY") == "" && !vertex {
 		fmt.Println("GEMINI_API_KEY isn't set, so tracks are picked by mood and energy alone.")
 		return nil, nil
 	}
